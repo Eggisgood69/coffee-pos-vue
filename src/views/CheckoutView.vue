@@ -1,14 +1,10 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { useCheckoutStore } from '@/stores/checkout'
 import { useTransactionsStore } from '@/stores/transactions'
-import { useInventoryStore } from '@/stores/inventory'
 import { formatCustomization } from '@/utils/customization'
 import CustomizeModal from '@/components/CustomizeModal.vue'
 
-const checkoutStore = useCheckoutStore()
 const transactionsStore = useTransactionsStore()
-const inventoryStore = useInventoryStore()
 
 const menuCategories = ref(['coffee', 'tea', 'food'])
 const currentCategory = ref('coffee')
@@ -96,6 +92,9 @@ const menuItems = ref([
 const currentOrder = ref([])
 const showCustomizeModal = ref(false)
 const selectedItem = ref(null)
+const submitting = ref(false)
+// 同一張訂單重送時沿用，後端才不會重複成立
+let requestId = null
 
 const orderTotal = computed(() => {
   return currentOrder.value.reduce((total, item) => total + calculateItemPrice(item), 0)
@@ -112,10 +111,12 @@ function closeCustomizeModal() {
 
 function addToOrder(item) {
   currentOrder.value.push(item)
+  requestId = null
 }
 
 function removeFromOrder(index) {
   currentOrder.value.splice(index, 1)
+  requestId = null
 }
 
 function calculateItemPrice(item) {
@@ -125,30 +126,30 @@ function calculateItemPrice(item) {
   return price
 }
 
-function completeOrder() {
-  const stock = inventoryStore.checkTotalStock(currentOrder.value)
-  if (!stock.success) {
-    const name = inventoryStore.ingredients[stock.ingredient]?.name ?? stock.ingredient
-    alert(`Not enough ${name} for this order. Please restock.`)
-    return
+async function completeOrder() {
+  submitting.value = true
+  try {
+    requestId ??= crypto.randomUUID()
+    await transactionsStore.createOrder({
+      requestId,
+      expectedTotal: orderTotal.value,
+      items: currentOrder.value.map(({ code, customization }) => ({
+        productCode: code,
+        ...customization
+      }))
+    })
+    currentOrder.value = []
+    requestId = null
+    alert('Order completed!')
+  } catch (error) {
+    alert(
+      error.status === 0
+        ? 'Cannot confirm the order with the server. Press "Complete Order" again without changing the order; it will not be charged twice.'
+        : error.message
+    )
+  } finally {
+    submitting.value = false
   }
-  inventoryStore.consumeTotalIngredients(currentOrder.value)
-
-  const transaction = {
-    // TODO: this will be issue when multi user create
-    id: Date.now(),
-    items: currentOrder.value.map((item) => ({
-      ...item,
-      price: calculateItemPrice(item)
-    })),
-    total: orderTotal.value,
-    date: new Date().toISOString()
-  }
-
-  checkoutStore.completeOrder(transaction)
-  transactionsStore.addTransaction(transaction)
-  currentOrder.value = []
-  alert('Order completed!')
 }
 
 const filteredMenuItems = computed(() => {
@@ -188,6 +189,7 @@ function changeCategory(category) {
             v-for="item in filteredMenuItems"
             :key="item.id"
             @click="openCustomizeModal(item)"
+            :disabled="submitting"
             class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg hover:scale-105"
           >
             {{ item.name }} - ${{ item.basePrice }}
@@ -216,6 +218,7 @@ function changeCategory(category) {
             </span>
             <button
               @click="removeFromOrder(index)"
+              :disabled="submitting"
               class="text-white hover:bg-red-700 bg-red-500 px-2 py-1 rounded-lg hover:scale-105"
             >
               Remove
@@ -227,7 +230,8 @@ function changeCategory(category) {
           <button
             v-if="currentOrder.length > 0"
             @click="completeOrder"
-            class="mt-2 bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg hover:scale-105"
+            :disabled="submitting"
+            class="mt-2 bg-green-500 hover:bg-green-700 disabled:bg-gray-400 text-white font-bold py-2 px-4 rounded-lg hover:scale-105"
           >
             Complete Order
           </button>

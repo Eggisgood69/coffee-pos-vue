@@ -1,3 +1,9 @@
+<script setup>
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+</script>
+
 <template>
   <nav class="bg-white shadow-lg">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -34,6 +40,7 @@
             </RouterLink>
           </div>
         </div>
+        <button v-if="auth.isLoggedIn" @click="auth.logout()" class="px-4">Log out</button>
       </div>
     </div>
   </nav>
