@@ -5,7 +5,7 @@ import HomeViewSlot from './HomeViewSlot.vue'
 <template>
   <div class="max-w-4xl mx-auto p-8">
     <h1 class="text-4xl font-bold text-center mb-10">Welcome to Coffee Shop POS</h1>
-    <div class="grid grid-col-1 md:grid-col-3 gap-6">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
       <RouterLink to="/checkout">
         <HomeViewSlot>
           <template #icon>

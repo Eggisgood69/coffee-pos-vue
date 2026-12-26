@@ -1,8 +1,7 @@
 <script setup>
-import { defineProps } from 'vue'
 import TransactionItem from './TransactionItem.vue'
 
-const props = defineProps(['transactions'])
+defineProps(['transactions'])
 </script>
 
 <template>

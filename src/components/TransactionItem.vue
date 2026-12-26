@@ -1,7 +1,7 @@
 <script setup>
-import { defineProps } from 'vue'
+import { formatCustomization } from '@/utils/customization'
 
-const props = defineProps(['transaction'])
+defineProps(['transaction'])
 
 function formatDate(date) {
   return new Date(date).toLocaleString()
@@ -15,10 +15,10 @@ function formatDate(date) {
       <span class="text-gray-500">{{ formatDate(transaction.date) }}</span>
     </div>
     <ul class="mb-2">
-      <li v-for="item in transaction.items" :key="item.id" class="text-sm text-gray-600">
-        {{ item.name }} ({{ item.customization.size }}, {{ item.customization.temperature }}) - ${{
-          item.price
-        }}
+      <li v-for="(item, index) in transaction.items" :key="index" class="text-sm text-gray-600">
+        {{ item.name }}
+        {{ formatCustomization(item.customization, ['size', 'temperature']) }}
+        - ${{ item.price }}
       </li>
     </ul>
     <div class="text-right font-bold">Total: ${{ transaction.total }}</div>

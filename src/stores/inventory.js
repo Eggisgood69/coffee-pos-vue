@@ -60,7 +60,7 @@ export const useInventoryStore = defineStore('inventory', {
       const totalNeeded = {}
 
       for (const item of orderItems) {
-        const recipe = this.recipes[item.recipe]
+        const recipe = this.recipes[item.code]
         if (!recipe) {
           console.warn(`Recipe not found: ${item.code}`)
           continue
