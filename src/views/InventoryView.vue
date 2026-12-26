@@ -1,23 +1,50 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useInventoryStore } from '../stores/inventory'
 
 const inventoryStore = useInventoryStore()
 
-const ingredients = computed(() => inventoryStore.getAllIngredients)
+const ingredients = computed(() => inventoryStore.ingredients)
+const loadError = ref('')
+const submitting = ref(false)
 
 const restockForm = ref({
   ingredient: '',
   amount: 0
 })
 
-function restock() {
-  if (restockForm.value.ingredient && restockForm.value.amount > 0) {
-    inventoryStore.updateStock(restockForm.value.ingredient, restockForm.value.amount)
+async function load() {
+  try {
+    await inventoryStore.fetchIngredients()
+    loadError.value = ''
+  } catch (error) {
+    loadError.value = error.message
+  }
+}
+
+onMounted(load)
+
+async function restock() {
+  const { ingredient, amount } = restockForm.value
+  if (!ingredient || !Number.isInteger(amount) || amount <= 0) {
+    alert('Please select an ingredient and enter a valid amount.')
+    return
+  }
+  submitting.value = true
+  try {
+    await inventoryStore.restock(ingredient, amount)
     restockForm.value.amount = 0
     alert('Restock successful!')
-  } else {
-    alert('Please select an ingredient and enter a valid amount.')
+  } catch (error) {
+    if (error.status === 0) {
+      // 不確定是否已補貨，重新讀取讓使用者依實際庫存判斷
+      await load()
+      alert('Cannot confirm the restock. Check the current stock before trying again.')
+    } else {
+      alert(error.message)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 </script>
@@ -29,14 +56,15 @@ function restock() {
     <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
       <div>
         <h2 class="text-2xl font-semibold mb-4">Current Stock</h2>
+        <p v-if="loadError" role="alert" class="text-red-600">{{ loadError }}</p>
         <ul class="space-y-2">
           <li
             v-for="ingredient in ingredients"
-            :key="ingredient.name"
+            :key="ingredient.id"
             class="flex justify-between items-center"
           >
             <span>{{ ingredient.name }}</span>
-            <span>{{ ingredient.amount }} {{ ingredient.unit }}</span>
+            <span>{{ ingredient.amount }} {{ ingredient.goodsUnit }}</span>
           </li>
         </ul>
       </div>
@@ -51,11 +79,7 @@ function restock() {
               id="ingredient"
               class="w-full p-2 border rounded"
             >
-              <option
-                v-for="ingredient in ingredients"
-                :key="ingredient.name"
-                :value="ingredient.name"
-              >
+              <option v-for="ingredient in ingredients" :key="ingredient.id" :value="ingredient.id">
                 {{ ingredient.name }}
               </option>
             </select>
@@ -71,7 +95,8 @@ function restock() {
           </div>
           <button
             type="submit"
-            class="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded"
+            :disabled="submitting"
+            class="bg-green-500 hover:bg-green-700 disabled:bg-gray-400 text-white font-bold py-2 px-4 rounded"
           >
             Restock
           </button>

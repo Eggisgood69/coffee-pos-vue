@@ -1,26 +1,36 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, watch } from 'vue'
 import { useTransactionsStore } from '@/stores/transactions'
 import TransactionList from '@/components/TransactionList.vue'
 
 const transactionsStore = useTransactionsStore()
 const dateFilter = ref('')
+const nextPage = ref(1)
+const loading = ref(false)
+const loadError = ref('')
 
-const transactions = computed(() => transactionsStore.getTransactions())
-
-const filteredTransactions = computed(() => {
-  // 按日期新到舊排列
-  const sorted = transactions.value.slice().sort((a, b) => new Date(b.date) - new Date(a.date))
-  if (!dateFilter.value) {
-    return sorted
+async function load(page) {
+  loading.value = true
+  loadError.value = ''
+  const date = dateFilter.value
+  try {
+    await transactionsStore.fetchTransactions({ date, page })
+    if (date === dateFilter.value) nextPage.value = page + 1
+  } catch (error) {
+    if (date === dateFilter.value) loadError.value = error.message
+  } finally {
+    if (date === dateFilter.value) loading.value = false
   }
-  // 'YYYY-MM-DD' 會被當成 UTC 解析，加上時間才會用本地時區
-  const filterDate = new Date(`${dateFilter.value}T00:00:00`)
-  return sorted.filter((transaction) => {
-    const transactionDate = new Date(transaction.date)
-    return transactionDate.toDateString() === filterDate.toDateString()
-  })
-})
+}
+
+watch(
+  dateFilter,
+  () => {
+    transactionsStore.clear()
+    load(1)
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -37,6 +47,13 @@ const filteredTransactions = computed(() => {
         class="p-2 mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50"
       />
     </div>
-    <TransactionList :transactions="filteredTransactions" />
+    <p v-if="loadError" role="alert" class="text-red-600">{{ loadError }}</p>
+    <TransactionList
+      v-if="!loadError || transactionsStore.transactions.length > 0"
+      :transactions="transactionsStore.transactions"
+      :total="transactionsStore.total"
+      :loading="loading"
+      @load-more="load(nextPage)"
+    />
   </div>
 </template>
