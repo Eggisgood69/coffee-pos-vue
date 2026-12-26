@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useCheckoutStore } from '@/stores/checkout'
 import { useTransactionsStore } from '@/stores/transactions'
 import { useInventoryStore } from '@/stores/inventory'
+import { formatCustomization } from '@/utils/customization'
 import CustomizeModal from '@/components/CustomizeModal.vue'
 
 const checkoutStore = useCheckoutStore()
@@ -102,7 +103,6 @@ const orderTotal = computed(() => {
 
 function openCustomizeModal(item) {
   selectedItem.value = item
-  console.log('origin order: ', item)
   showCustomizeModal.value = true
 }
 
@@ -111,7 +111,6 @@ function closeCustomizeModal() {
 }
 
 function addToOrder(item) {
-  console.log('after order: ', item)
   currentOrder.value.push(item)
 }
 
@@ -127,15 +126,13 @@ function calculateItemPrice(item) {
 }
 
 function completeOrder() {
-  for (const item of currentOrder.value) {
-    if (!inventoryStore.checkStock(item.code)) {
-      alert(`Not enough ingredients for ${item.name}. Please restock.`)
-      return
-    }
+  const stock = inventoryStore.checkTotalStock(currentOrder.value)
+  if (!stock.success) {
+    const name = inventoryStore.ingredients[stock.ingredient]?.name ?? stock.ingredient
+    alert(`Not enough ${name} for this order. Please restock.`)
+    return
   }
-  for (const item of currentOrder.value) {
-    inventoryStore.consumeIngredients(item.code)
-  }
+  inventoryStore.consumeTotalIngredients(currentOrder.value)
 
   const transaction = {
     // TODO: this will be issue when multi user create
@@ -206,10 +203,16 @@ function changeCategory(category) {
             class="flex justify-between items-center border-b-[1px] border-gray-300 pb-1"
           >
             <span>
-              {{ item.name }} ({{ item.customization.size }}, {{ item.customization.temperature }},
-              {{ item.customization.sugarLevel }}, {{ item.customization.iceLevel }}) - ${{
-                calculateItemPrice(item)
+              {{ item.name }}
+              {{
+                formatCustomization(item.customization, [
+                  'size',
+                  'temperature',
+                  'sugarLevel',
+                  'iceLevel'
+                ])
               }}
+              - ${{ calculateItemPrice(item) }}
             </span>
             <button
               @click="removeFromOrder(index)"
